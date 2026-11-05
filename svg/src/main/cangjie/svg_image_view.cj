@@ -20,8 +20,7 @@ public class SVGImageView {
                 =>
                 this.model.canvasReadyflag = true
                 this.model.setContext2D(this.context2D)
-                this.model.viewWidth = this.context2D.width()
-                this.model.viewHeight = this.context2D.height()
+                this.model.updateViewSize(this.context2D.width(), this.context2D.height())
                 this.model.doRender(this.model.context, areaChanged: true)
             }
         )
@@ -40,9 +39,10 @@ public class SVGImageViewModel {
     var viewWidth: Float64 = Float64(getDefaultDisplaySync().width)
     var viewHeight: Float64 = Float64(getDefaultDisplaySync().height)
     var context: ?AbilityContext = Option<AbilityContext>.None
-    var scaleX: Float64 = 0.0
-    var scaleY: Float64 = 0.0
-    var needScale: Bool = true
+    var scaleX: Float64 = 1.0
+    var scaleY: Float64 = 1.0
+    private var needScale: Bool = true
+    private var hasCustomViewSize: Bool = false
     var canvasReadyflag: Bool = false
     private var renderGeneration: Int64 = 0
     private var rendering: Bool = false
@@ -53,23 +53,68 @@ public class SVGImageViewModel {
         this.canvas = CanvasImpl(this.context2D)
     }
 
+    public func setNeedScale(enable: Bool): Unit {
+        if (this.needScale == enable) {
+            return
+        }
+        this.needScale = enable
+        if (this.canvasReadyflag) {
+            doRender(this.context, areaChanged: true)
+        }
+    }
+
+    func updateViewSize(width: Float64, height: Float64): Unit {
+        if (this.hasCustomViewSize ||
+            !isValidPixelMapDimension(width) ||
+            !isValidPixelMapDimension(height)) {
+            return
+        }
+        this.viewWidth = width
+        this.viewHeight = height
+    }
+
     private func resetCanvas(): Unit {
         this.canvas.resetTransform()
         this.canvas.clear()
-        this.needScale = true
-        this.scaleX = 0.0
-        this.scaleY = 0.0
+        this.scaleX = 1.0
+        this.scaleY = 1.0
     }
 
     private static func isValidPixelMapDimension(value: Float64): Bool {
         return !value.isNaN() && value > 0.0 && value < Float64.Max
     }
 
+    public func setViewSize(width: Float64, height: Float64): Unit {
+        if (!isValidPixelMapDimension(width) || !isValidPixelMapDimension(height)) {
+            return
+        }
+        this.viewWidth = width
+        this.viewHeight = height
+        this.hasCustomViewSize = true
+        if (this.canvasReadyflag) {
+            doRender(this.context, areaChanged: true)
+        }
+    }
+
+    public func resetViewSize(): Unit {
+        this.hasCustomViewSize = false
+        if (!this.canvasReadyflag) {
+            return
+        }
+        let width = this.context2D.width()
+        let height = this.context2D.height()
+        if (!isValidPixelMapDimension(width) || !isValidPixelMapDimension(height)) {
+            return
+        }
+        this.viewWidth = width
+        this.viewHeight = height
+        doRender(this.context, areaChanged: true)
+    }
+
     private func restore(): Unit {
         this.renderOptions.css = ""
-        this.needScale = true
-        this.scaleX = 0.0
-        this.scaleY = 0.0
+        this.scaleX = 1.0
+        this.scaleY = 1.0
     }
 
     public func setSVG(svg: SVG, context: ?AbilityContext, css!: String = this.renderOptions.css): Unit {
@@ -143,6 +188,32 @@ public class SVGImageViewModel {
         )
     }
 
+    private func applyScale(svg: SVG): Unit {
+        let viewBoxWidth = px2vpValue(svg.getRootElement().viewBox.width)
+        let viewBoxHeight = px2vpValue(svg.getRootElement().viewBox.height)
+        if (!isValidPixelMapDimension(this.viewWidth) ||
+            !isValidPixelMapDimension(this.viewHeight) ||
+            !isValidPixelMapDimension(viewBoxWidth) ||
+            !isValidPixelMapDimension(viewBoxHeight)) {
+            return
+        }
+        let xScale = this.viewWidth / viewBoxWidth
+        let yScale = this.viewHeight / viewBoxHeight
+        this.scaleX = min(xScale, yScale)
+        this.scaleY = min(xScale, yScale)
+        this.context2D.scale(this.scaleX, this.scaleY)
+    }
+
+    private func renderSVG(svg: SVG, context: ?AbilityContext): Unit {
+        resetCanvas()
+        if (this.needScale) {
+            applyScale(svg)
+        }
+        let renderer = SVGRenderer(this.canvas, svg.base.renderDPI, svg.base.externalFileResolver)
+        this.render = renderer
+        renderer.renderDocument(svg.base, this.renderOptions, context).get()
+    }
+
     public func doRender(context: ?AbilityContext, areaChanged!: Bool = false): Unit {
         if (context.isSome()) {
             this.context = context
@@ -165,20 +236,7 @@ public class SVGImageViewModel {
                     this.renderPending = false
                     let generation = this.renderGeneration
                     if (let Some(v) <- this.svg) {
-                        resetCanvas()
-                        if (this.needScale || areaChanged) {
-                            let viewBoxWidth = px2vpValue(v.getRootElement().viewBox.width)
-                            let viewBoxHeight = px2vpValue(v.getRootElement().viewBox.height)
-                            let xScale = this.viewWidth / viewBoxWidth
-                            let yScale = this.viewHeight / viewBoxHeight
-                            this.scaleX = min(xScale, yScale)
-                            this.scaleY = min(xScale, yScale)
-                            this.context2D.scale(this.scaleX, this.scaleY)
-                            this.needScale = false
-                        }
-                        let renderer = SVGRenderer(this.canvas, v.base.renderDPI, v.base.externalFileResolver)
-                        this.render = renderer
-                        renderer.renderDocument(v.base, this.renderOptions, context).get()
+                        renderSVG(v, context)
                         if (generation != this.renderGeneration) {
                             this.renderPending = true
                         }
