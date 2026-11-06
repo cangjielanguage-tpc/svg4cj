@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, '..');
+const SVG_ROOT = path.join(PROJECT_ROOT, 'svg');
 const IS_WINDOWS = process.platform === 'win32';
 
 // stdx configuration for download
@@ -16,7 +17,7 @@ const X64_ZIP_URL = 'https://gitcode.com/Cangjie/cangjie_stdx/releases/download/
 const X64_ZIP_FILENAME = 'cangjie-stdx-ohos-x64-1.1.3.1.zip';
 const X64_ZIP_TEMP_PATH = path.join(PROJECT_ROOT, X64_ZIP_FILENAME);
 
-const EXTRACT_PATH = path.join(PROJECT_ROOT, 'stdx_bin');
+const EXTRACT_PATH = path.join(SVG_ROOT, 'stdx_bin');
 const ARM64_EXTRACT_PATH = path.join(EXTRACT_PATH, 'linux_ohos_aarch64_cjnative');
 const X64_EXTRACT_PATH = path.join(EXTRACT_PATH, 'linux_ohos_x86_64_cjnative');
 
