@@ -1,6 +1,6 @@
 {
   "name": "@cangjie-tpc/svg",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "svg是一个专注于.svg格式图片解析和渲染的库",
   "main": "Index.ets",
   "author": "cangjie-tpc",
